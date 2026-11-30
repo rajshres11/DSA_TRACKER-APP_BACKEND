@@ -1,0 +1,87 @@
+package com.dsatracker.service.impl;
+
+import com.dsatracker.service.*;
+import com.dsatracker.dto.ProgressDtos.*;
+import com.dsatracker.entity.*;
+import com.dsatracker.repository.*;
+import org.springframework.stereotype.Service;
+import java.util.*;
+
+@Service
+public class ProgressServiceImpl implements ProgressService {
+    private final ProgressRepository p;
+    private final UserRepository u;
+    private final QuestionRepository q;
+
+    public ProgressServiceImpl(ProgressRepository p, UserRepository u, QuestionRepository q) {
+        this.p = p;
+        this.u = u;
+        this.q = q;
+    }
+
+    private User user(String e) {
+        return u.findByEmail(e).orElseThrow();
+    }
+
+    private UserQuestionProgress get(User x, Question y) {
+        return p.findByUserUserIdAndQuestionQuestionId(x.getUserId(), y.getQuestionId())
+                .orElseGet(() -> p.save(new UserQuestionProgress(x, y)));
+    }
+
+    private Response map(UserQuestionProgress x) {
+        return new Response(x.getQuestion().getQuestionId(), x.getQuestion().getTitle(), x.getCompleted(),
+                x.getJavaCode(), x.getCppCode(), x.getFailedAttempts(), x.getLastFailureType(),
+                x.getLastFailedLanguage(), x.getLastFailedAt());
+    }
+
+    public List<Response> all(String e) {
+        return p.findByUserUserId(user(e).getUserId()).stream().map(this::map).toList();
+    }
+
+    public Response one(Long id, String e) {
+        return map(get(user(e), q.findById(id).orElseThrow()));
+    }
+
+    public Response saveCode(Long id, CodeRequest r, String e) {
+        if (!"JAVA".equalsIgnoreCase(r.language()) && !"CPP".equalsIgnoreCase(r.language())
+                && !"C++".equalsIgnoreCase(r.language()))
+            throw new IllegalArgumentException("language must be JAVA or CPP");
+        UserQuestionProgress x = get(user(e), q.findById(id).orElseThrow());
+        if ("JAVA".equalsIgnoreCase(r.language()))
+            x.setJavaCode(r.code());
+        else
+            x.setCppCode(r.code());
+        return map(p.save(x));
+    }
+
+    public Response recordFailedAttempt(Long id, FailedAttemptRequest r, String e) {
+        String language = r.language() == null ? "" : r.language().trim().toUpperCase(Locale.ROOT);
+        if ("C++".equals(language)) language = "CPP";
+        if (!"JAVA".equals(language) && !"CPP".equals(language))
+            throw new IllegalArgumentException("language must be JAVA or CPP");
+
+        String failureType = r.failureType() == null ? "WRONG_ANSWER"
+                : r.failureType().trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("COMPILE_ERROR", "RUNTIME_ERROR", "TIME_LIMIT", "WRONG_ANSWER", "EXECUTION_ERROR")
+                .contains(failureType))
+            throw new IllegalArgumentException("unsupported failure type");
+
+        UserQuestionProgress x = get(user(e), q.findById(id).orElseThrow());
+        x.recordFailedAttempt(failureType, language);
+        return map(p.save(x));
+    }
+
+    public Response completion(Long id, CompletionRequest r, String e) {
+        UserQuestionProgress x = get(user(e), q.findById(id).orElseThrow());
+        x.setCompleted(Boolean.TRUE.equals(r.completed()));
+        return map(p.save(x));
+    }
+
+    public List<Response> topic(Long id, String e) {
+        User x = user(e);
+        return q.findByTopicTopicIdOrderBySequenceNumberAsc(id).stream()
+                .map(z -> p.findByUserUserIdAndQuestionQuestionId(x.getUserId(), z.getQuestionId()).map(this::map)
+                        .orElse(new Response(z.getQuestionId(), z.getTitle(), false, null, null, 0, null, null, null)))
+                .toList();
+    }
+}

@@ -1,0 +1,118 @@
+package com.dsatracker.service;
+
+import com.dsatracker.dto.RunDtos.Request;
+import com.dsatracker.entity.Question;
+import com.dsatracker.repository.QuestionRepository;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import java.time.Duration;
+
+@Service
+public class Judge0Service {
+    private static final int MAX_SOURCE_LENGTH = 50_000;
+    private static final int MAX_INPUT_LENGTH = 10_000;
+
+    private final QuestionRepository questions;
+    private final RestClient client;
+    private final String apiKey;
+
+    public Judge0Service(QuestionRepository questions,
+            @Value("${judge0.api-url:https://ce.judge0.com}") String apiUrl,
+            @Value("${judge0.api-key:}") String apiKey) {
+        this.questions = questions;
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(Duration.ofSeconds(10));
+        requestFactory.setReadTimeout(Duration.ofSeconds(15));
+        this.client = RestClient.builder().requestFactory(requestFactory)
+                .baseUrl(apiUrl.replaceAll("/+$", "")).build();
+        this.apiKey = apiKey;
+    }
+
+    public String submit(Request request) {
+        if (request.questionId() == null) throw badRequest("A question id is required.");
+        if (request.code() == null || request.code().isBlank()) throw badRequest("Write a solution before running it.");
+        if (request.code().length() > MAX_SOURCE_LENGTH) throw badRequest("The solution is too large (50 KB maximum).");
+        String stdin = request.stdin() == null ? "" : request.stdin();
+        if (stdin.length() > MAX_INPUT_LENGTH) throw badRequest("Test input is too large (10 KB maximum).");
+        if (request.code().matches("(?is).*\\bmain\\s*\\(.*")) {
+            throw badRequest("Remove main from your solution. The question's driver is provided automatically.");
+        }
+
+        Question question = questions.findById(request.questionId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Question not found."));
+        String language = request.language() == null ? "" : request.language().toUpperCase();
+        String driver;
+        int languageId;
+        if ("JAVA".equals(language)) {
+            driver = question.getJavaHiddenMain();
+            languageId = 91;
+        } else if ("CPP".equals(language)) {
+            driver = question.getCppHiddenMain();
+            languageId = 105;
+        } else {
+            throw badRequest("Choose Java or C++.");
+        }
+        if (driver == null || driver.isBlank()) {
+            throw badRequest("An admin has not configured this question's hidden driver for " + language + ".");
+        }
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        String source = request.code() + "\n\n" + driver;
+        if ("JAVA".equals(language)) source = "import java.util.*;\nimport java.io.*;\n" + source;
+        if (source.length() > MAX_SOURCE_LENGTH) throw badRequest("The solution and driver are too large (50 KB maximum).");
+        body.put("source_code", source);
+        body.put("language_id", languageId);
+        body.put("stdin", stdin);
+        body.put("cpu_time_limit", 5);
+        body.put("wall_time_limit", 10);
+        body.put("memory_limit", 262144);
+
+        Map<String, Object> response = exchangePost("/submissions?base64_encoded=false&wait=false", body);
+        Object token = response.get("token");
+        if (token == null || token.toString().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The code runner did not return a run token.");
+        }
+        return token.toString();
+    }
+
+    public Map<String, Object> result(String token) {
+        if (token == null || !token.matches("[A-Za-z0-9_-]{16,128}")) throw badRequest("Invalid run token.");
+        return exchangeGet("/submissions/" + token
+                + "?base64_encoded=false&fields=stdout,stderr,compile_output,message,status,status_id,time,memory");
+    }
+
+    private Map<String, Object> exchangePost(String path, Map<String, Object> body) {
+        try {
+            return client.post().uri(path).contentType(MediaType.APPLICATION_JSON).headers(h -> addAuth(h))
+                    .body(body).retrieve().body(new ParameterizedTypeReference<>() {});
+        } catch (RestClientException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not submit code to the sandbox.");
+        }
+    }
+
+    private Map<String, Object> exchangeGet(String path) {
+        try {
+            return client.get().uri(path).headers(h -> addAuth(h)).retrieve()
+                    .body(new ParameterizedTypeReference<>() {});
+        } catch (RestClientException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not retrieve the sandbox result.");
+        }
+    }
+
+    private void addAuth(org.springframework.http.HttpHeaders headers) {
+        if (apiKey != null && !apiKey.isBlank()) headers.set("X-Auth-Token", apiKey);
+    }
+
+    private ResponseStatusException badRequest(String message) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    }
+}
