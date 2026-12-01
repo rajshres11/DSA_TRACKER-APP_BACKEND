@@ -11,6 +11,17 @@ Java 17 / Spring Boot 3.4 / MySQL / JWT. Includes authentication, ADMIN/USER aut
 
 Default DB URL is `jdbc:mysql://localhost:3306/dsa_tracker?createDatabaseIfNotExist=true`; username `root`; password empty. Change these before running if your MySQL configuration differs.
 
+## Database migrations and initial data
+
+Flyway owns the MySQL schema. On an empty `dsa_tracker` database, startup runs:
+
+1. `V1__create_core_tables.sql` creates the user, topic, question, and user-progress tables and their keys.
+2. `V2__seed_topics_and_questions.sql` inserts the 20 A2Z topics and 495 questions, including their Java/C++ method signatures and hidden runners.
+
+The JDBC URL creates the database if needed. For an existing nonempty database that was previously managed by Hibernate, `baseline-on-migrate` baselines it at version 2 so the create/seed scripts are not replayed over existing data. Hibernate is set to `validate` and will check the schema without modifying it. Future changes should be added as `V3__...sql` and later migrations; do not edit a migration after it has run.
+
+The seed data does not create accounts or include an admin password. Register an account first, then promote it as described below.
+
 ## Admin bootstrap
 Registration intentionally creates USER accounts only. To promote a registered account to ADMIN, run in MySQL:
 `UPDATE users SET role='ADMIN' WHERE email='your-email@example.com';`
@@ -27,6 +38,7 @@ Log in again to obtain a token with ADMIN role.
 - POST `/api/run` JSON `{ "questionId":90, "language":"JAVA|CPP", "code":"method-only solution", "stdin":"test input" }`
 - GET `/api/run/{token}` to poll the sandbox result
 - GET `/api/progress`; GET `/api/progress/question/{questionId}`
+- GET `/api/progress/credits` returns the signed-in user's credits and the shared community milestone progress.
 - PUT `/api/progress/question/{questionId}/code` JSON `{ "language":"JAVA|CPP", "code":"..." }`
 - PATCH `/api/progress/question/{questionId}/complete` JSON `{ "completed":true }` (set false to uncheck)
 - GET `/api/progress/topic/{topicId}`
@@ -38,12 +50,14 @@ Use `Authorization: Bearer <token>` on authenticated calls. Admin endpoints requ
 `{ "title":"Largest Element", "problemStatement":"Question text...", "videoUrl":"https://youtube.com/...", "sequenceNumber":1, "topicId":1 }`
 
 ## Notes
-- This is a starter implementation. It uses JPA `ddl-auto=update` for development; use migrations and stricter configuration for production.
+- Database schema changes are managed by Flyway; JPA only validates the schema.
 - The backend stores saved solutions and proxies runs to Judge0; Spring Boot does not execute user code locally.
 - Question method signatures are public question metadata. Hidden Java/C++ driver source is returned only by the ADMIN question-list endpoint and is appended by the backend during code execution.
 - Existing questions are not automatically assigned method signatures or drivers. Configure both languages for each question in the admin form before learners can run or submit it.
 - Code execution requires backend network access to Judge0. `JUDGE0_API_KEY` is optional and sent as `X-Auth-Token` when configured.
 - The completion flag and code are per-user/per-question, not shared across users.
+- Learners earn 10 credits on the first completion of each question. Migration V3 credits already-completed questions once; toggling completion later cannot award the same question again.
+- The 10,000-credit goal is the sum of credits for all USER accounts. Reaching it marks the upcoming solved-answer library as free for everyone.
 
 ## Service Layer (refactored)
 Controllers now delegate to service interfaces and implementations:

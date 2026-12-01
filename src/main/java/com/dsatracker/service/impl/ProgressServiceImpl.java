@@ -5,6 +5,7 @@ import com.dsatracker.dto.ProgressDtos.*;
 import com.dsatracker.entity.*;
 import com.dsatracker.repository.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 
 @Service
@@ -71,10 +72,30 @@ public class ProgressServiceImpl implements ProgressService {
         return map(p.save(x));
     }
 
+    @Transactional
     public Response completion(Long id, CompletionRequest r, String e) {
-        UserQuestionProgress x = get(user(e), q.findById(id).orElseThrow());
-        x.setCompleted(Boolean.TRUE.equals(r.completed()));
-        return map(p.save(x));
+        User account = u.findByEmailForUpdate(e).orElseThrow();
+        UserQuestionProgress x = get(account, q.findById(id).orElseThrow());
+        boolean completed = Boolean.TRUE.equals(r.completed());
+        boolean awardCredits = completed && !x.isCreditAwarded();
+        x.setCompleted(completed);
+        if (awardCredits) {
+            x.setCreditAwarded(true);
+        }
+        UserQuestionProgress saved = p.save(x);
+        if (awardCredits) {
+            u.addCredits(account.getUserId(), 10);
+        }
+        return map(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public CreditSummary credits(String e) {
+        User account = user(e);
+        long communityCredits = Optional.ofNullable(u.sumCreditsByRole(Role.USER)).orElse(0L);
+        long milestoneCredits = 10_000L;
+        return new CreditSummary(account.getCredits(), communityCredits, milestoneCredits,
+                communityCredits >= milestoneCredits);
     }
 
     public List<Response> topic(Long id, String e) {

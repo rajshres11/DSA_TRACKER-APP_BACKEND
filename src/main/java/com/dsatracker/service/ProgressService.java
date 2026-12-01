@@ -15,4 +15,6 @@ public interface ProgressService {
     Response completion(Long id, CompletionRequest r, String email);
 
     List<Response> topic(Long topicId, String email);
+
+    CreditSummary credits(String email);
 }

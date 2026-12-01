@@ -14,4 +14,8 @@ public class ProgressDtos {
             int failedAttempts, String lastFailureType, String lastFailedLanguage,
             java.time.LocalDateTime lastFailedAt) {
     }
+
+    public record CreditSummary(long userCredits, long communityCredits, long milestoneCredits,
+            boolean communityMilestoneReached) {
+    }
 }

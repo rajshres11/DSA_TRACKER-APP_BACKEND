@@ -17,6 +17,8 @@ public class UserQuestionProgress {
     @JoinColumn(name = "question_id", nullable = false)
     private Question question;
     private Boolean completed = false;
+    @Column(nullable = false)
+    private boolean creditAwarded = false;
     @Column(columnDefinition = "LONGTEXT")
     private String javaCode;
     @Column(columnDefinition = "LONGTEXT")
@@ -51,6 +53,10 @@ public class UserQuestionProgress {
 
     public Boolean getCompleted() {
         return completed;
+    }
+
+    public boolean isCreditAwarded() {
+        return creditAwarded;
     }
 
     public String getJavaCode() {
@@ -91,6 +97,11 @@ public class UserQuestionProgress {
 
     public void setCompleted(Boolean v) {
         completed = v;
+        updatedAt = LocalDateTime.now();
+    }
+
+    public void setCreditAwarded(boolean value) {
+        creditAwarded = value;
         updatedAt = LocalDateTime.now();
     }
 

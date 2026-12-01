@@ -20,6 +20,11 @@ public class ProgressController {
         return service.all(a.getName());
     }
 
+    @GetMapping("/credits")
+    public CreditSummary credits(Authentication a) {
+        return service.credits(a.getName());
+    }
+
     @GetMapping("/question/{questionId}")
     public Response one(@PathVariable Long questionId, Authentication a) {
         return service.one(questionId, a.getName());
