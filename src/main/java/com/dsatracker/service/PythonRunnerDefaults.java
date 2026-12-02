@@ -33,34 +33,38 @@ public final class PythonRunnerDefaults {
                 .collect(java.util.stream.Collectors.joining(", "));
         return """
                 import ast, json, re, sys
-                _raw = sys.stdin.read().strip()
-                _names = [%s]
-                _matches = list(re.finditer(r'([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*', _raw))
-                _values = {}
-                for _i, _match in enumerate(_matches):
-                    _end = _matches[_i + 1].start() if _i + 1 < len(_matches) else len(_raw)
-                    _literal = _raw[_match.end():_end].strip().rstrip(',;').strip()
-                    if _literal:
-                        _values[_match.group(1)] = ast.literal_eval(_literal)
-                if _values:
-                    _args = [_values[name] for name in _names if name in _values]
-                    if len(_args) != len(_names):
-                        _args = list(_values.values())
-                else:
-                    try:
-                        _value = ast.literal_eval(_raw)
-                        _args = [_value] if len(_names) == 1 else list(_value) if isinstance(_value, (list, tuple)) else [_value]
-                    except Exception:
-                        _args = [ast.literal_eval(line.strip()) for line in _raw.splitlines() if line.strip()]
-                _result = getattr(Solution(), '%s')(*_args)
-                if _result is None and _args:
-                    _result = _args[0]
-                if isinstance(_result, bool):
-                    print(str(_result).lower())
-                elif isinstance(_result, (list, tuple, dict)):
-                    print(json.dumps(_result, separators=(', ', ': ')))
-                else:
-                    print(_result if _result is not None else 'null')
+                def main():
+                    _raw = sys.stdin.read().strip()
+                    _names = [%s]
+                    _matches = list(re.finditer(r'([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*', _raw))
+                    _values = {}
+                    for _i, _match in enumerate(_matches):
+                        _end = _matches[_i + 1].start() if _i + 1 < len(_matches) else len(_raw)
+                        _literal = _raw[_match.end():_end].strip().rstrip(',;').strip()
+                        if _literal:
+                            _values[_match.group(1)] = ast.literal_eval(_literal)
+                    if _values:
+                        _args = [_values[name] for name in _names if name in _values]
+                        if len(_args) != len(_names):
+                            _args = list(_values.values())
+                    else:
+                        try:
+                            _value = ast.literal_eval(_raw)
+                            _args = [_value] if len(_names) == 1 else list(_value) if isinstance(_value, (list, tuple)) else [_value]
+                        except Exception:
+                            _args = [ast.literal_eval(line.strip()) for line in _raw.splitlines() if line.strip()]
+                    _result = getattr(Solution(), '%s')(*_args)
+                    if _result is None and _args:
+                        _result = _args[0]
+                    if isinstance(_result, bool):
+                        print(str(_result).lower())
+                    elif isinstance(_result, (list, tuple, dict)):
+                        print(json.dumps(_result, separators=(', ', ': ')))
+                    else:
+                        print(_result if _result is not None else 'null')
+
+                if __name__ == "__main__":
+                    main()
                 """.formatted(names, method);
     }
 
