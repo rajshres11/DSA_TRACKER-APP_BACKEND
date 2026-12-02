@@ -13,7 +13,8 @@ public class AdminUserController {
     public record UserSummary(Long userId, String name, String email, String role,
                               LocalDateTime createdAt, long completedCount, long attemptedCount) {}
     public record UserProgress(Long questionId, String questionTitle, Long topicId, String topicTitle,
-                               Boolean completed, String javaCode, String cppCode, LocalDateTime updatedAt) {}
+                               Boolean completed, String javaCode, String cppCode, String pythonCode,
+                               LocalDateTime updatedAt) {}
 
     private final UserRepository users;
     private final ProgressRepository progress;
@@ -39,7 +40,8 @@ public class AdminUserController {
         return progress.findByUserUserId(userId).stream().map(r -> {
             Question q = r.getQuestion();
             return new UserProgress(q.getQuestionId(), q.getTitle(), q.getTopic().getTopicId(),
-                    q.getTopic().getTitle(), r.getCompleted(), r.getJavaCode(), r.getCppCode(), r.getUpdatedAt());
+                    q.getTopic().getTitle(), r.getCompleted(), r.getJavaCode(), r.getCppCode(), r.getPythonCode(),
+                    r.getUpdatedAt());
         }).toList();
     }
 }

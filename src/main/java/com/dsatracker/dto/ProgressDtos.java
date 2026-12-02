@@ -11,6 +11,7 @@ public class ProgressDtos {
     }
 
     public record Response(Long questionId, String questionTitle, Boolean completed, String javaCode, String cppCode,
+            String pythonCode,
             int failedAttempts, String lastFailureType, String lastFailedLanguage,
             java.time.LocalDateTime lastFailedAt) {
     }

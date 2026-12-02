@@ -23,6 +23,8 @@ public class UserQuestionProgress {
     private String javaCode;
     @Column(columnDefinition = "LONGTEXT")
     private String cppCode;
+    @Column(columnDefinition = "LONGTEXT")
+    private String pythonCode;
     private Integer failedAttempts = 0;
     @Column(length = 32)
     private String lastFailureType;
@@ -65,6 +67,10 @@ public class UserQuestionProgress {
 
     public String getCppCode() {
         return cppCode;
+    }
+
+    public String getPythonCode() {
+        return pythonCode;
     }
 
     public LocalDateTime getUpdatedAt() {
@@ -112,6 +118,11 @@ public class UserQuestionProgress {
 
     public void setCppCode(String v) {
         cppCode = v;
+        updatedAt = LocalDateTime.now();
+    }
+
+    public void setPythonCode(String v) {
+        pythonCode = v;
         updatedAt = LocalDateTime.now();
     }
 }
