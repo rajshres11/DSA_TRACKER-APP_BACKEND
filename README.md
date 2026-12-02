@@ -53,7 +53,7 @@ Use `Authorization: Bearer <token>` on authenticated calls. Admin endpoints requ
 - Database schema changes are managed by Flyway; JPA only validates the schema.
 - The backend stores saved solutions and proxies runs to Judge0; Spring Boot does not execute user code locally.
 - Question method signatures are public question metadata. Hidden Java/C++ driver source is returned only by the ADMIN question-list endpoint and is appended by the backend during code execution.
-- Existing questions are not automatically assigned method signatures or drivers. Configure both languages for each question in the admin form before learners can run or submit it.
+- Java and C++ runners remain configured per question in the admin form. On startup, the backend creates and stores a Python method signature and question-specific hidden driver for every question that already has a Java or C++ runner. Admins can edit the generated Python signature and driver per question.
 - Code execution requires backend network access to Judge0. `JUDGE0_API_KEY` is optional and sent as `X-Auth-Token` when configured.
 - The completion flag and code are per-user/per-question, not shared across users.
 - Learners earn 10 credits on the first completion of each question. Migration V3 credits already-completed questions once; toggling completion later cannot award the same question again.

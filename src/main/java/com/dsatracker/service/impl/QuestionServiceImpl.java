@@ -50,41 +50,11 @@ public class QuestionServiceImpl implements QuestionService {
     private boolean pythonConfigured(Question x) {
         boolean explicitConfig = present(x.getMethodName()) && present(x.getPythonMethodSignature())
                 && present(x.getPythonHiddenMain());
-        boolean canUseSharedDriver = present(x.getMethodName()) && present(x.getJavaMethodSignature())
-                && (javaConfigured(x) || cppConfigured(x));
-        return explicitConfig || canUseSharedDriver;
+        return explicitConfig || PythonRunnerDefaults.canGenerate(x);
     }
 
     private String pythonSignature(Question x) {
-        if (present(x.getPythonMethodSignature())) return x.getPythonMethodSignature();
-        if (!pythonConfigured(x)) return "";
-        int open = x.getJavaMethodSignature().indexOf('(');
-        int close = x.getJavaMethodSignature().lastIndexOf(')');
-        if (open < 0 || close < open) return "";
-        List<String> names = new ArrayList<>();
-        for (String part : splitParameters(x.getJavaMethodSignature().substring(open + 1, close))) {
-            java.util.regex.Matcher matcher = java.util.regex.Pattern
-                    .compile("([A-Za-z_][A-Za-z0-9_]*)\\s*(?:\\[\\])?$").matcher(part.trim());
-            if (matcher.find()) names.add(matcher.group(1));
-        }
-        return "def " + x.getMethodName() + "(self" + (names.isEmpty() ? "" : ", " + String.join(", ", names))
-                + "):";
-    }
-
-    private List<String> splitParameters(String params) {
-        List<String> parts = new ArrayList<>();
-        int depth = 0, start = 0;
-        for (int i = 0; i < params.length(); i++) {
-            char ch = params.charAt(i);
-            if (ch == '<') depth++;
-            else if (ch == '>') depth--;
-            else if (ch == ',' && depth == 0) {
-                parts.add(params.substring(start, i));
-                start = i + 1;
-            }
-        }
-        if (start < params.length()) parts.add(params.substring(start));
-        return parts;
+        return PythonRunnerDefaults.signatureFor(x);
     }
 
     private boolean present(String value) { return value != null && !value.isBlank(); }
@@ -97,6 +67,14 @@ public class QuestionServiceImpl implements QuestionService {
         x.setJavaHiddenMain(r.javaHiddenMain());
         x.setCppHiddenMain(r.cppHiddenMain());
         x.setPythonHiddenMain(r.pythonHiddenMain());
+        if (PythonRunnerDefaults.canGenerate(x)) {
+            if (!present(x.getPythonMethodSignature())) {
+                x.setPythonMethodSignature(PythonRunnerDefaults.signatureFor(x));
+            }
+            if (!present(x.getPythonHiddenMain())) {
+                x.setPythonHiddenMain(PythonRunnerDefaults.driverFor(x));
+            }
+        }
     }
 
     public List<Response> byTopic(Long id) {
