@@ -29,7 +29,9 @@ Log in again to obtain a token with ADMIN role.
 
 ## APIs
 - POST `/api/auth/register` JSON `{ "name":"...", "email":"...", "password":"..." }`
+- POST `/api/auth/verify-email` JSON `{ "email":"...", "code":"123456" }` to verify a new account; successful verification returns a session token.
 - POST `/api/auth/login` JSON `{ "email":"...", "password":"..." }`
+- POST `/api/auth/email-otp/request` JSON `{ "email":"..." }`, then POST `/api/auth/email-otp/verify` JSON `{ "email":"...", "code":"123456" }` for passwordless sign-in.
 - GET `/api/topics`; GET `/api/topics/{id}`
 - ADMIN POST/PUT/DELETE `/api/admin/topics[/{id}]`
 - GET `/api/topics/{topicId}/questions`; GET `/api/questions/{id}`
@@ -51,6 +53,9 @@ Use `Authorization: Bearer <token>` on authenticated calls. Admin endpoints requ
 
 ## Notes
 - Database schema changes are managed by Flyway; JPA only validates the schema.
+- Authenticator-app MFA is optional per account. Before enabling it, set `MFA_ENCRYPTION_KEY` to a persistent random value of at least 32 characters; keep it private and do not change it after users enroll, or stored MFA keys can no longer be decrypted. In PowerShell, generate one with `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Fill($b); [Convert]::ToBase64String($b)` and set `$env:MFA_ENCRYPTION_KEY` before starting the backend. The Flyway migration adds the MFA columns automatically.
+- Email signup verification and passwordless email-code sign-in need backend SMTP settings: `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, and `MAIL_PASSWORD`. For Gmail, use a Google App Password for `MAIL_PASSWORD`, not the normal account password. Keep SMTP credentials secret. New registrations cannot sign in until their email code is verified; codes expire after 10 minutes and can be resent after 60 seconds. Existing users are marked email-verified by Flyway V6.
+- MFA APIs: GET `/api/auth/mfa/status`; POST `/api/auth/mfa/setup` with `{ "password":"..." }`; POST `/api/auth/mfa/enable` with `{ "password":"...", "code":"123456" }`; POST `/api/auth/mfa/disable` with the same body; POST `/api/auth/mfa/verify` with `{ "challengeToken":"...", "code":"123456" }` after password login returns an MFA challenge. Enable returns one-time recovery codes; save them privately.
 - The backend stores saved solutions and proxies runs to Judge0; Spring Boot does not execute user code locally.
 - Question method signatures are public question metadata. Hidden Java/C++ driver source is returned only by the ADMIN question-list endpoint and is appended by the backend during code execution.
 - Java and C++ runners remain configured per question in the admin form. On startup, the backend creates and stores a Python method signature and question-specific hidden driver for every question that already has a Java or C++ runner. Admins can edit the generated Python signature and driver per question.

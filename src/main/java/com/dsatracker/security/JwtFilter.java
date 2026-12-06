@@ -5,8 +5,7 @@ import jakarta.servlet.http.*;
 import java.io.IOException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
+import com.dsatracker.repository.UserRepository;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -14,11 +13,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 public class JwtFilter extends OncePerRequestFilter {
     private final JwtService jwt;
-    private final UserDetailsService details;
+    private final UserRepository users;
 
-    public JwtFilter(JwtService j, UserDetailsService d) {
+    public JwtFilter(JwtService j, UserRepository u) {
         jwt = j;
-        details = d;
+        users = u;
     }
 
     @Override
@@ -27,10 +26,20 @@ public class JwtFilter extends OncePerRequestFilter {
         String h = req.getHeader("Authorization");
         if (h != null && h.startsWith("Bearer ")) {
             try {
-                String email = jwt.subject(h.substring(7));
+                String token = h.substring(7);
+                String email = jwt.subject(token);
                 if (SecurityContextHolder.getContext().getAuthentication() == null) {
-                    UserDetails u = details.loadUserByUsername(email);
-                    var auth = new UsernamePasswordAuthenticationToken(u, null, u.getAuthorities());
+                    var account = users.findByEmail(email).orElse(null);
+                    if (account == null || account.getAuthVersion() != jwt.tokenVersion(token)) {
+                        res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                        return;
+                    }
+                    var auth = new UsernamePasswordAuthenticationToken(
+                            org.springframework.security.core.userdetails.User.withUsername(account.getEmail())
+                                    .password(account.getPassword()).roles(account.getRole().name()).build(),
+                            null,
+                            org.springframework.security.core.authority.AuthorityUtils.createAuthorityList(
+                                    "ROLE_" + account.getRole().name()));
                     auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(req));
                     SecurityContextHolder.getContext().setAuthentication(auth);
                 }
